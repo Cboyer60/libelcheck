@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://libelcheck.app/sitemap.xml
