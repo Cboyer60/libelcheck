@@ -17,6 +17,7 @@ const router = createRouter({
     { path: '/planche', component: () => import('./views/Planche.vue') },
     { path: '/d/:code?', component: () => import('./views/Dossier.vue') },
     { path: '/verifier', component: () => import('./views/Verifier.vue') },
+    { path: '/dossiers', component: () => import('./views/MesDossiers.vue') },
   ],
   scrollBehavior: () => ({ top: 0 }),
 })

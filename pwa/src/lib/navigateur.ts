@@ -1,10 +1,9 @@
 // Briques qui ont besoin du navigateur : clé d'installation (IndexedDB) et lecture de QR.
 import jsQR from 'jsqr'
 import { codeFromText } from './preuve'
+import { ouvrirBase, req } from './base'
 
 export interface CleInstallation { keys: CryptoKeyPair; ephemere: boolean }
-
-const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error) })
 
 /**
  * Clé d'installation : la partie privée ne peut pas sortir du navigateur (extractable: false).
@@ -13,9 +12,7 @@ const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, ko) => { r.onsuccess = 
 export async function cleInstallation(): Promise<CleInstallation> {
   const gen = () => crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
   try {
-    const open = indexedDB.open('libelcheck', 1)
-    open.onupgradeneeded = () => open.result.createObjectStore('cles')
-    const db = await req(open)
+    const db = await ouvrirBase()
     let keys = await req<CryptoKeyPair | undefined>(db.transaction('cles').objectStore('cles').get('installation'))
     if (!keys) {
       keys = await gen()
