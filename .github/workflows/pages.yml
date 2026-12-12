@@ -1,10 +1,11 @@
-# Compile pwa/ et le publie sur GitHub Pages (réglage Pages : Source = GitHub Actions).
+# Publie redirection/ sur GitHub Pages : l'application a déménagé dans le dépôt libelcheck-pwa.
+# Les QR déjà imprimés pointent vers cette adresse, d'où la redirection (et d.html pour ceux de la phase 0).
 name: Pages
 
 on:
   push:
     branches: [main]
-    paths: ['pwa/**', '.github/workflows/pages.yml']
+    paths: ['redirection/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,21 +23,11 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploiement.outputs.page_url }}
-    defaults:
-      run:
-        working-directory: pwa
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: pwa/package-lock.json
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - run: cp redirection/index.html redirection/d.html && cp redirection/index.html redirection/404.html
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: pwa/dist
+          path: redirection
       - id: deploiement
         uses: actions/deploy-pages@v4
