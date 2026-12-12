@@ -9,6 +9,9 @@ const cert = ref<Certificat | null>(null), certNom = ref('')
 const bilan = ref<Bilan | null>(null)
 const photos = ref<LignePhoto[]>([])
 const enCours = ref(false)
+// empreinte → URL de la photo, extraite du PDF ou retrouvée dans la galerie de ce téléphone
+const images = ref<Map<string, { url: string; galerie: boolean }>>(new Map())
+const estPdf = ref(false)
 
 const date = (iso: string) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 const fichiers = (e: Event) => [...((e.target as HTMLInputElement).files ?? [])]
@@ -18,15 +21,31 @@ async function choisirCertificat(e: Event) {
   if (!f) return
   certNom.value = f.name
   cert.value = null
+  libererImages()
+  estPdf.value = false
   enCours.value = true
   try {
-    let c: Certificat
-    try { c = JSON.parse(await f.text()) } catch { return void (bilan.value = { ok: false, titre: 'Fichier illisible', detail: 'Ce fichier n\'est pas un certificat LibelCheck (JSON attendu).' }) }
+    let c: Certificat, manquantes: string[] = []
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+      const { lirePdf } = await import('../lib/pdf')
+      const lu = await lirePdf(new Uint8Array(await f.arrayBuffer()))
+      if (!lu) return void (bilan.value = { ok: false, titre: 'PDF non reconnu', detail: 'Ce PDF n\'est pas un certificat LibelCheck, ou il a été réenregistré par un autre logiciel, ce qui en retire le certificat technique.' })
+      c = lu.cert
+      const m = new Map<string, { url: string; galerie: boolean }>()
+      for (const img of lu.images) m.set(await sha256Hex(new Blob([img as BlobPart])), { url: URL.createObjectURL(new Blob([img as BlobPart], { type: 'image/jpeg' })), galerie: false })
+      images.value = m
+      estPdf.value = true
+      // La photo affichée dans le PDF doit être, octet pour octet, celle qui a été signée.
+      manquantes = c.photos.filter(p => !m.has(p.sha256)).map(p => `photo ${p.rang} absente du PDF ou modifiée`)
+    } else {
+      try { c = JSON.parse(await f.text()) } catch { return void (bilan.value = { ok: false, titre: 'Fichier illisible', detail: 'Ce fichier n\'est pas un certificat LibelCheck (PDF attendu).' }) }
+    }
     if (!Array.isArray(c?.photos)) return void (bilan.value = { ok: false, titre: 'Certificat inconnu', detail: 'Ce fichier ne vient pas de la capture photo LibelCheck.' })
-    const erreurs = await verifyChain(c).catch(() => ['clé publique ou signature illisible'])
+    const erreurs = [...await verifyChain(c).catch(() => ['clé publique ou signature illisible']), ...manquantes]
+    await chercherDansGalerie(c)
     cert.value = c
     bilan.value = erreurs.length
-      ? { ok: false, titre: 'Dossier altéré', detail: `Le certificat a été modifié après la prise : ${erreurs.join(' ; ')}.` }
+      ? { ok: false, titre: 'Dossier altéré', detail: `Le dossier a été modifié après la prise : ${erreurs.join(' ; ')}.` }
       : { ok: true, titre: 'Dossier intact', detail: `${c.photos.length} photos, dans l'ordre de prise, signées par le même téléphone. Rien n'a été retiré, ajouté ni modifié depuis.` }
     comparer()
   } finally {
@@ -43,7 +62,23 @@ async function choisirPhotos(e: Event) {
 function comparer() {
   for (const p of photos.value) p.trouvee = cert.value?.photos.find(c => c.sha256 === p.hash)
 }
-onBeforeUnmount(() => photos.value.forEach(p => URL.revokeObjectURL(p.url)))
+// Sur le téléphone qui a pris les photos, la galerie fournit celles que le fichier n'a pas (certificat JSON, PDF abîmé).
+async function chercherDansGalerie(c: Certificat) {
+  const manque = c.photos.filter(p => !images.value.has(p.sha256))
+  if (!manque.length) return
+  const { photosParEmpreinte } = await import('../lib/galerie')
+  const galerie = await photosParEmpreinte().catch(() => new Map<string, Blob>())
+  for (const p of manque) {
+    const b = galerie.get(p.sha256)
+    // Empreinte recalculée : la galerie elle-même pourrait avoir été modifiée.
+    if (b && await sha256Hex(b) === p.sha256) images.value.set(p.sha256, { url: URL.createObjectURL(b), galerie: true })
+  }
+}
+function libererImages() {
+  images.value.forEach(i => URL.revokeObjectURL(i.url))
+  images.value = new Map()
+}
+onBeforeUnmount(() => { photos.value.forEach(p => URL.revokeObjectURL(p.url)); libererImages() })
 
 const niveau = computed(() => cert.value?.conformite?.niveau)
 </script>
@@ -51,17 +86,17 @@ const niveau = computed(() => cert.value?.conformite?.niveau)
 <template>
   <h1>Vérifier un dossier</h1>
   <p class="lead">Cette page sert à <b>celui qui reçoit les photos</b> : l'acheteur, le service client de la plateforme ou un médiateur. Elle prouve que les photos d'un dossier n'ont pas été retouchées, retirées ou remplacées depuis leur prise.</p>
-  <p class="note">Tout se passe sur cet appareil, aucun fichier n'est envoyé. Prototype : il faut le certificat <code>.json</code> ; en version finale, scanner le QR du PDF de litige suffira.</p>
+  <p class="note">Tout se passe sur cet appareil, aucun fichier n'est envoyé. En version finale, un lien de vérification suffira.</p>
 
   <div class="depots">
     <label class="depot" :class="{ rempli: certNom }">
       <span class="num">1</span>
-      <span><b>Le certificat</b><small>{{ certNom || 'Fichier .json téléchargé avec le dossier' }}</small></span>
-      <input type="file" accept=".json,application/json" @change="choisirCertificat">
+      <span><b>Le certificat PDF</b><small>{{ certNom || 'Le PDF reçu avec le litige' }}</small></span>
+      <input type="file" accept=".pdf,application/pdf,.json,application/json" @change="choisirCertificat">
     </label>
     <label class="depot" :class="{ rempli: photos.length }">
       <span class="num">2</span>
-      <span><b>Les photos à contrôler</b><small>{{ photos.length ? `${photos.length} photo${photos.length > 1 ? 's' : ''} choisie${photos.length > 1 ? 's' : ''}` : 'Facultatif : celles jointes au litige' }}</small></span>
+      <span><b>Les photos à contrôler</b><small>{{ photos.length ? `${photos.length} photo${photos.length > 1 ? 's' : ''} choisie${photos.length > 1 ? 's' : ''}` : 'Facultatif : photos jointes à part au litige' }}</small></span>
       <input type="file" accept="image/*" multiple @change="choisirPhotos">
     </label>
   </div>
@@ -99,11 +134,19 @@ const niveau = computed(() => cert.value?.conformite?.niveau)
     </ul>
   </template>
 
-  <template v-else-if="cert && bilan?.ok">
-    <h2>Contenu du dossier</h2>
-    <ol class="contenu">
-      <li v-for="p in cert.photos" :key="p.rang"><b>{{ p.etape }}</b><span class="note">{{ date(p.heure_tel) }}{{ p.qr === cert.dossier ? ' · QR du colis lu' : '' }}</span></li>
-    </ol>
+  <template v-else-if="cert">
+    <h2>Photos du dossier</h2>
+    <ul class="controles">
+      <li v-for="p in cert.photos" :key="p.rang" :class="estPdf && images.get(p.sha256)?.galerie !== false ? 'mauvais' : images.has(p.sha256) ? (bilan?.ok ? 'bon' : 'doute') : ''">
+        <img v-if="images.has(p.sha256)" :src="images.get(p.sha256)!.url" alt="">
+        <div>
+          <b>{{ p.rang }}. {{ p.etape }}</b>
+          <span>{{ date(p.heure_tel) }}{{ p.qr === cert.dossier ? ' · QR du colis lu' : '' }}</span>
+          <span v-if="estPdf && images.get(p.sha256)?.galerie !== false">✗ Absente du PDF ou modifiée</span>
+          <span v-if="images.get(p.sha256)?.galerie">Retrouvée dans la galerie de ce téléphone</span>
+        </div>
+      </li>
+    </ul>
   </template>
 </template>
 
@@ -138,7 +181,5 @@ const niveau = computed(() => cert.value?.conformite?.niveau)
 .controles li.doute{border-color:#F59E0B;background:#FFFBEB;color:var(--warn)}
 .controles img{flex:none;width:72px;height:72px;object-fit:cover;border-radius:8px;background:var(--slate)}
 .controles b{display:block;color:var(--navy);overflow-wrap:anywhere}
-.contenu{padding-left:1.4em}
-.contenu li{margin:.4em 0}
-.contenu b,.contenu span{display:block}
+.controles span{display:block}
 </style>

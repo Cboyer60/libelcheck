@@ -5,6 +5,7 @@ import { codeFromText, nomDossier, plateformeDuTexte, PLATEFORMES, type Platefor
 import Capture from '../components/Capture.vue'
 import type { ResultatCapture } from '../lib/navigateur'
 import Resultat from '../components/Resultat.vue'
+import { enregistrer } from '../lib/galerie'
 
 const route = useRoute(), router = useRouter()
 const code = computed(() => codeFromText(route.params.code))
@@ -12,6 +13,7 @@ const saisie = ref(''), erreur = ref(false)
 const plateforme = ref<Plateforme | null>(null)
 const role = ref<Role | null>(null)
 const resultat = shallowRef<ResultatCapture | null>(null)
+const sauvegarde = ref<'ok' | 'echec' | null>(null)
 
 // Autre dossier : on repart de zéro (synchrone, pour que ouvrir() puisse ensuite poser la plateforme tapée)
 watch(code, () => { plateforme.value = null; role.value = null; resultat.value = null }, { flush: 'sync' })
@@ -24,6 +26,12 @@ async function ouvrir() {
   plateforme.value = plateformeDuTexte(saisie.value)
 }
 function recommencer() { resultat.value = null; role.value = null }
+// Rangée dans la galerie dès la fin : un onglet fermé ne perd plus la prise. Un échec ne bloque pas le résultat.
+function fin(r: ResultatCapture) {
+  resultat.value = r
+  sauvegarde.value = null
+  enregistrer(r.cert, r.fichiers.map(f => f.blob)).then(() => (sauvegarde.value = 'ok'), () => (sauvegarde.value = 'echec'))
+}
 </script>
 
 <template>
@@ -56,6 +64,6 @@ function recommencer() { resultat.value = null; role.value = null }
     <p class="note">L'acheteur ne paie rien et n'a pas besoin de compte. Ses photos le protègent contre un colis vide ou un mauvais article.</p>
   </section>
 
-  <Capture v-else-if="!resultat" :code="code" :plateforme="plateforme" :role="role" @fin="r => (resultat = r)" />
-  <Resultat v-else :resultat="resultat" @recommencer="recommencer" />
+  <Capture v-else-if="!resultat" :code="code" :plateforme="plateforme" :role="role" @fin="fin" />
+  <Resultat v-else :resultat="resultat" :sauvegarde="sauvegarde" @recommencer="recommencer" />
 </template>
