@@ -1,0 +1,42 @@
+# Compile pwa/ et le publie sur GitHub Pages (réglage Pages : Source = GitHub Actions).
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['pwa/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: pwa
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: pwa/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: pwa/dist
+      - id: deploiement
+        uses: actions/deploy-pages@v4
