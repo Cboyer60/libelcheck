@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dossier · LibelCheck</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" integrity="sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx" crossorigin="anonymous"></script>
+</head>
+<body>
+<main class="wrap">
+<p class="noprint"><a href="./">← Accueil</a></p>
+
+<section id="ask" hidden>
+<h1>Filmer un colis</h1>
+<p>Scannez le QR LibelCheck du colis avec l'appareil photo du téléphone, ou tapez le code écrit dessous.</p>
+<form id="ask-form" class="row">
+<label for="ask-code">Code du colis</label>
+<input type="text" id="ask-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false">
+<button>Ouvrir</button>
+</form>
+<p id="ask-err" class="warn" hidden>Code invalide : 6 caractères, sans 0, O, 1, I ni L.</p>
+</section>
+
+<section id="role" hidden>
+<h1>Dossier <span class="code"></span></h1>
+<p>Qui êtes-vous ?</p>
+<div class="big">
+<button type="button" data-role="vendeur">J'emballe ce colis (vendeur)</button>
+<button type="button" data-role="acheteur" class="alt">Je reçois ce colis (acheteur) : je filme l'ouverture</button>
+</div>
+<p class="note">L'acheteur ne paie rien et n'a pas besoin de compte. Sa vidéo le protège contre un colis vide ou un mauvais article.</p>
+</section>
+
+<section id="cap" hidden>
+<h2>Dossier <span class="code"></span> · <span id="cap-role"></span></h2>
+<p id="intro" class="note"></p>
+<p id="cam-err" class="warn" hidden></p>
+<div id="stage"><video id="preview" playsinline muted autoplay></video></div>
+<p id="step" aria-live="polite"></p>
+<p id="qr" class="note">QR du dossier : pas encore vu</p>
+<div class="row">
+<button type="button" id="start">Démarrer la vidéo</button>
+<button type="button" id="next" class="alt" hidden>Étape suivante</button>
+<button type="button" id="stop" class="alt" hidden>Terminer</button>
+<button type="button" id="flip" class="alt">Changer de caméra</button>
+</div>
+</section>
+
+<section id="res" hidden>
+<h2>Dossier <span class="code"></span> · résultat</h2>
+<p id="res-status" aria-live="polite"></p>
+<dl id="res-list"></dl>
+<div class="row" id="res-dl"></div>
+<h2>Images clés</h2>
+<div class="imgs" id="res-imgs"></div>
+<p class="note">Gardez la vidéo et le certificat ensemble : la page « Vérifier » les compare. Prototype : rien n'a été envoyé sur un serveur.</p>
+<div class="row"><a class="btn alt" href="">Refaire une vidéo</a><a class="btn alt" href="verifier.html">Vérifier un fichier</a></div>
+</section>
+</main>
+<script type="module" src="capture.js"></script>
+</body>
+</html>
